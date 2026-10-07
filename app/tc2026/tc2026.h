@@ -22,9 +22,10 @@ class BenchmarkRunner {
 
    private:
     static const unsigned int TEST_DURATION = Traits<Build>::EXPECTED_SIMULATION_TIME - 15;  // in seconds
-    static const unsigned int SELECTED_TASKSET = 10;
+    static const unsigned int SELECTED_TASKSET = 11;
     static const unsigned int SEED = 20260610;
     static const unsigned int EPOS_MONITOR_ENABLED = true;
+    static const bool CALIBRATION = false;
 
     inline static constexpr Taskset taskset = TASKSETS[SELECTED_TASKSET];
     inline static constexpr unsigned int task_count = taskset.size;
@@ -108,12 +109,38 @@ class BenchmarkRunner {
             const int total_jobs = _calc_jobs(i);
             const int total_iterations = total_jobs * _calc_iter_per_job(i);
 
+            Microsecond iteration_wcet = _us(_iteration_wcet[i]);
+            Microsecond average_iteration_runtime = _us(_task_runtime[i] / total_iterations);
+
             cout << ">   Execution time: " << _us(_task_runtime[i]) << " us\n"
                  << ">   Job WCET: " << _us(_job_wcet[i]) << " us\n"
-                 << ">   Iteration WCET: " << _us(_iteration_wcet[i]) << " us\n"
+                 << ">   Iteration WCET: " << iteration_wcet << " us\n"
                  << ">   Average job runtime: " << _us(_task_runtime[i] / total_jobs) << " us\n"
-                 << ">   Average iteration runtime: " << _us(_task_runtime[i] / total_iterations) << " us\n"
+                 << ">   Average iteration runtime: " << average_iteration_runtime << " us\n"
                  << ">   Iterations per job: " << _calc_iter_per_job(i) << endl;
+
+            if (CALIBRATION) {
+                float calibration_average = static_cast<float>(iteration_wcet + average_iteration_runtime) / 2.0f;
+
+                if (calibration_average == 0.0f) {
+                    calibration_average = taskset.tasks[i].duration;
+                }
+
+                float calibration = (calibration_average + taskset.tasks[i].duration) / 2.0f;
+                float deviation = (calibration_average - taskset.tasks[i].duration) / taskset.tasks[i].duration;
+
+                if (deviation < 0.0f) {
+                    deviation *= -1.0f;
+                }
+
+                if (deviation > 0.1f) {
+                    cout << ">   Calibration: D: " << deviation * 100.0f << "%, C: " << calibration
+                         << " us, Avg: " << calibration_average << " us" << endl;
+                } else {
+                    cout << ">   Calibration: [OK] D: " << deviation * 100.0f << "%, C: " << calibration
+                         << " us, Avg: " << calibration_average << " us" << endl;
+                }
+            }
         }
     }
 
@@ -194,7 +221,7 @@ class BenchmarkRunner {
                  << endl;
 
             for (unsigned int i = 0; i < task_count; i++) {
-                cout << "   > Task [" << i << "]: return -> " << _return[i] << endl;
+                cout << "   > Task [" << i << "] -> " << _return[i] << endl;
             }
 
             Delay(1000000);
