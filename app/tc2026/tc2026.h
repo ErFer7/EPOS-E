@@ -6,6 +6,7 @@
 #include <real-time.h>
 #include <utility/convert.h>
 #include <utility/random.h>
+#include <machine/dvfs.h>
 
 #include "benchmarks.h"
 #ifdef __visionfive2__
@@ -22,10 +23,14 @@ class BenchmarkRunner {
 
    private:
     static const unsigned int TEST_DURATION = Traits<Build>::EXPECTED_SIMULATION_TIME - 15;  // in seconds
-    static const unsigned int SELECTED_TASKSET = 11;
+    static const unsigned int SELECTED_TASKSET = 12;
     static const unsigned int SEED = 20260610;
     static const unsigned int EPOS_MONITOR_ENABLED = true;
     static const bool CALIBRATION = false;
+    static const bool USE_DURATION_MODIFIERS = true;
+    static const bool CHANGE_DVFS = true;
+    static const unsigned int DVFS_CHANGES = 4;
+    static const unsigned int DVFS_CHANGE_ITERATION = TEST_DURATION / DVFS_CHANGES;
 
     inline static constexpr Taskset taskset = TASKSETS[SELECTED_TASKSET];
     inline static constexpr unsigned int task_count = taskset.size;
@@ -46,7 +51,7 @@ class BenchmarkRunner {
 
         Monitor::print_monitor_info();
 
-        _rand->seed(SEED);
+        Random::seed(SEED);
         _init_taskset<0>();
     }
 
@@ -107,17 +112,16 @@ class BenchmarkRunner {
                  << ">   Counted iterations: " << _current_iteration[i] << endl;
 
             const int total_jobs = _calc_jobs(i);
-            const int total_iterations = total_jobs * _calc_iter_per_job(i);
 
             Microsecond iteration_wcet = _us(_iteration_wcet[i]);
-            Microsecond average_iteration_runtime = _us(_task_runtime[i] / total_iterations);
+            Microsecond average_iteration_runtime = _us(_task_runtime[i] / _total_iterations[i]);
 
             cout << ">   Execution time: " << _us(_task_runtime[i]) << " us\n"
                  << ">   Job WCET: " << _us(_job_wcet[i]) << " us\n"
                  << ">   Iteration WCET: " << iteration_wcet << " us\n"
                  << ">   Average job runtime: " << _us(_task_runtime[i] / total_jobs) << " us\n"
                  << ">   Average iteration runtime: " << average_iteration_runtime << " us\n"
-                 << ">   Iterations per job: " << _calc_iter_per_job(i) << endl;
+                 << ">   Iterations per job: " << _total_iterations[i] / total_jobs << endl;
 
             if (CALIBRATION) {
                 float calibration_average = static_cast<float>(iteration_wcet + average_iteration_runtime) / 2.0f;
@@ -166,11 +170,12 @@ class BenchmarkRunner {
 
         auto *benchmark = BenchmarkTraits<benchmark_type>::create();
         _benchmarks[ID] = benchmark;
-
         _task_runtime[ID] = 0;
         _job_wcet[ID] = 0;
         _iteration_wcet[ID] = 0;
         _current_iteration[ID] = 0;
+        _total_iterations[ID] = 0;
+        _current_duration_modifier[ID] = 0;
         _return[ID] = 0;
 
         _init_taskset<ID + 1>();
@@ -212,6 +217,9 @@ class BenchmarkRunner {
     }
 
     static int _log_status() {
+        unsigned int dvfs_level = 3;
+        bool descending = true;
+
         for (unsigned int i = 0; i < TEST_DURATION; i++) {
             cout << ">  Iteration [" << i << ']'
 #ifdef __visionfive2__
@@ -224,6 +232,20 @@ class BenchmarkRunner {
                 cout << "   > Task [" << i << "] -> " << _return[i] << endl;
             }
 
+#ifdef __visionfive2__
+            if (CHANGE_DVFS && !(i % DVFS_CHANGE_ITERATION) && i > 0) {
+                kout << "Changing the DVFS level from " << dvfs_level << " to " << (dvfs_level + (descending ? -1 : 1))
+                     << endl;
+                DVFS::dvfs_level(descending ? --dvfs_level : ++dvfs_level);
+
+                if (dvfs_level == 0 || dvfs_level == 3) {
+                    descending = !descending;
+                }
+
+                kout << "Clock changed to " << Clock_Tree::cpu_clock() << "Hz" << endl;
+            }
+#endif
+
             Delay(1000000);
         }
 
@@ -235,12 +257,24 @@ class BenchmarkRunner {
         constexpr auto task = taskset.tasks[ID].task;
         using Benchmark = typename BenchmarkTraits<task>::Type;
         Benchmark *benchmark = static_cast<Benchmark *>(_benchmarks[ID]);
+        float modifier = 1.0f;
 
-        unsigned int my_iter_per_job = _calc_iter_per_job(ID);
+        if constexpr (USE_DURATION_MODIFIERS) {
+            modifier = _current_duration_modifier[ID];
+            _current_duration_modifier[ID] = (_current_duration_modifier[ID] + 1) % DURATION_MODIFER_LENGTH;
+        }
+
+        unsigned int iterations_per_job = static_cast<float>(_calc_iter_per_job(ID)) * modifier;
+
+        if (iterations_per_job == 0) {
+            iterations_per_job = 1;
+        }
+
+        _total_iterations[ID] += iterations_per_job;
 
         Time_Stamp init = _get_time();
 
-        for (unsigned int iterations = 0; iterations < my_iter_per_job; iterations++) {
+        for (unsigned int iterations = 0; iterations < iterations_per_job; iterations++) {
             _return[ID] = benchmark->run();
         }
 
@@ -249,7 +283,7 @@ class BenchmarkRunner {
 
         _current_iteration[ID]++;
 
-        Time_Stamp average_iteration_runtime = job_runtime / my_iter_per_job;
+        Time_Stamp average_iteration_runtime = job_runtime / iterations_per_job;
 
         if (average_iteration_runtime > _iteration_wcet[ID]) {
             _iteration_wcet[ID] = average_iteration_runtime;
@@ -265,8 +299,9 @@ class BenchmarkRunner {
     inline static Time_Stamp _job_wcet[task_count];
     inline static Time_Stamp _iteration_wcet[task_count];
 
-    inline static Random *_rand;
     inline static unsigned int _current_iteration[task_count];
+    inline static unsigned int _total_iterations[task_count];
+    inline static unsigned int _current_duration_modifier[task_count];
     inline static Thread *_threads[task_count];
     inline static Thread *_logger;
     inline static void *_benchmarks[task_count];

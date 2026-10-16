@@ -2,6 +2,8 @@
 
 #include "benchmarks.h"
 
+static const unsigned int DURATION_MODIFER_LENGTH = 4;
+
 struct StressTask {
     const unsigned int period;
     const unsigned int deadline;
@@ -9,6 +11,7 @@ struct StressTask {
     const unsigned int cpu;
     const BenchmarkType task;
     const float duration;  // Iteration duration
+    const float duration_modifier[DURATION_MODIFER_LENGTH];
 };
 
 struct Taskset {
@@ -31,6 +34,8 @@ static constexpr float DISPARITY_IT_DURATION = 200000.0f;  // in microseconds
 static constexpr float CPU_IT_DURATION = 30.0f;            // in microseconds
 #endif
 
+static constexpr float BASE_MODIFERS[DURATION_MODIFER_LENGTH] = {1.0f, 1.0f, 1.0f, 1.0f};
+
 // Old tasksets
 static constexpr StressTask SBESC_TASKSET_0[] = {
     {1000000, 1000000, 200000, 1, BANDWIDTH_RANDOM, BANDWIDTH_IT_DURATION},  // 20 - band
@@ -39,8 +44,8 @@ static constexpr StressTask SBESC_TASKSET_0[] = {
     {1000000, 1000000, 200000, 2, DISPARITY, DISPARITY_IT_DURATION},  // 20 - disp
     {1000000, 1000000, 200000, 2, CPU_HUNGRY, CPU_IT_DURATION},       // 20 - cpu
 
-    {1000000, 1000000, 200000, 3, CPU_HUNGRY, CPU_IT_DURATION},       // 20 - cpu
-    {1000000, 1000000, 200000, 3, DISPARITY, DISPARITY_IT_DURATION},  // 20 - disp
+    {1000000, 1000000, 200000, 3, CPU_HUNGRY, CPU_IT_DURATION},  // 20 - cpu
+
 };  // HP = 1
 
 static constexpr StressTask SBESC_TASKSET_1[] = {
@@ -180,6 +185,17 @@ static constexpr StressTask TC_TASKSET_5[] = {
     {2000000, 2000000, 160000, 3, GSM_ENC, 11270.0f},  // 12.5%
 };  // HP = 1
 
+static constexpr StressTask TC_TASKSET_6[] = {
+    {2000000, 2000000, 200000, 1, BANDWIDTH_RANDOM, BANDWIDTH_IT_DURATION, {1.0f, 1.0f, 1.0f, 1.0f}},  // 20 - band
+    {2000000, 2000000, 200000, 1, DISPARITY, DISPARITY_IT_DURATION, {1.0f, 1.5f, 1.0f, 1.5f}},         // 20 - disp
+
+    {2000000, 2000000, 200000, 2, DISPARITY, DISPARITY_IT_DURATION, {1.0f, 1.0f, 1.0f, 1.0f}},  // 20 - disp
+    {2000000, 2000000, 200000, 2, CPU_HUNGRY, CPU_IT_DURATION, {1.0f, 1.5f, 0.5f, 1.0f}},       // 20 - cpu
+
+    {2000000, 2000000, 200000, 3, CPU_HUNGRY, CPU_IT_DURATION, {1.0f, 0.75f, 0.5f, 0.25f}},  // 20 - cpu
+
+};  // HP = 1
+
 static constexpr Taskset TASKSETS[] = {
     {SBESC_TASKSET_0, sizeof(SBESC_TASKSET_0) / sizeof(StressTask), "SBESC_TASKSET_0"},
     {SBESC_TASKSET_1, sizeof(SBESC_TASKSET_1) / sizeof(StressTask), "SBESC_TASKSET_1"},
@@ -193,4 +209,5 @@ static constexpr Taskset TASKSETS[] = {
     {TC_TASKSET_3, sizeof(TC_TASKSET_3) / sizeof(StressTask), "TC_TASKSET_3"},
     {TC_TASKSET_4, sizeof(TC_TASKSET_4) / sizeof(StressTask), "TC_TASKSET_4"},
     {TC_TASKSET_5, sizeof(TC_TASKSET_5) / sizeof(StressTask), "TC_TASKSET_5"},
+    {TC_TASKSET_6, sizeof(TC_TASKSET_6) / sizeof(StressTask), "TC_TASKSET_6"},
 };

@@ -40,9 +40,7 @@
 #include "statemate/statemate.h"
 #include "susan/susan.h"
 
-// TODO: Check them on the VisionFive2
 // TODO: Add an "industrial" benchmark (probably SDAV)
-// TODO: Check if the benchmarks are actually runninng correctly, some of them might require a proper reset for each run
 enum BenchmarkType {
     // IsolBench like
     BANDWIDTH_L1,

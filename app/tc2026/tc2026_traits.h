@@ -224,18 +224,21 @@ template<> struct Traits<Monitor>: public Traits<Build>
     static constexpr System_Event       SYSTEM_EVENTS[]                 = { RUNNING_THREAD,
                                                                             JOB_UTILIZATION,
                                                                             CPU_CLOCK,
-                                                                            CPU_VOLTAGE
+                                                                            CPU_VOLTAGE,
+                                                                            DEADLINE_MISSES
                                                                           };
     static constexpr Hertz              SYSTEM_EVENTS_FREQUENCIES[]     = { 50,
                                                                             50,
                                                                             50,
-                                                                            50
+                                                                            50,
+                                                                            1,
                                                                           }; // in Hz
     // FIX: Temporary solution
     static constexpr unsigned long long SYSTEM_EVENTS_CORES[]        = { 0b1110,
                                                                          0b1110,
                                                                          0b0001,
                                                                          0b0001,
+                                                                         0b1110,
                                                                        };
 
     // Reading PMU while in QEMU is only available with KVM enabled, thus, if this feature is not available
